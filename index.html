@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panda Rescue</title>
+<style>
+:root{--sky:#bfe9f5;--sky2:#e9f8ee;--ink:#23352b;--card:#ffffff;--accent:#ff8a3d;--leaf:#4caf6a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sky:#1d3a4a;--sky2:#23402f;--ink:#eef7f0;--card:#2b3f35}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--sky);color:var(--ink);font-family:"Baloo 2","Trebuchet MS",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#wrap{display:flex;flex-direction:column;align-items:center;height:100%;padding:8px;gap:6px}
+#hud{display:flex;justify-content:space-between;width:100%;max-width:640px;font-weight:800;font-size:18px}
+canvas{width:100%;max-width:640px;flex:1;min-height:0;border-radius:18px;background:linear-gradient(var(--sky),var(--sky2));touch-action:none}
+#btns{display:flex;gap:10px;width:100%;max-width:640px}
+button{flex:1;font:inherit;font-weight:800;font-size:20px;padding:14px;border:0;border-radius:16px;background:var(--leaf);color:#fff;cursor:pointer}
+button.jump{background:var(--accent)}
+#guide{width:100%;max-width:640px;background:var(--card);border-radius:14px;padding:6px 12px;font-weight:700;font-size:15px;min-height:32px}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#msg div{background:var(--card);padding:18px 24px;border-radius:20px;text-align:center;font-weight:800;font-size:20px;max-width:80%;pointer-events:auto}
+#msg small{display:block;font-weight:600;font-size:15px;margin-top:6px;opacity:.8}
+#msg button{margin-top:12px;width:100%}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud"><span id="stage">Stage 1</span><span id="fruit">🍎 0</span><span id="hearts">🐼🐼🐼</span></div>
+  <div id="guide">🐼 Mama Panda: Ready? Let's go!</div>
+  <canvas id="c" width="640" height="360"></canvas>
+  <div id="btns"><button id="left">◀</button><button id="jump" class="jump">JUMP</button><button id="right">▶</button></div>
+</div>
+<div id="msg"><div id="box"></div></div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=640,H=360,G=300;
+let stage=1,fruit=0,lives=3,state='menu';
+let skill=0.5; // adaptive difficulty: 0 easy .. 1 hard
+let deaths=0,stageStart=0,coll=0,totalFruit=0;
+let p,rocks,fruits,baby,camX,keys={},pits=[],parts=[],t=0;
+const FR=['🍎','🍓','🍌','🍇'],FN=['apple','strawberry','banana','grape'];
+const TH=[['#bfe9f5','#e9f8ee','#6fbf73','#4a9a58'],['#ffd2a8','#fff0d9','#7aa34a','#5c8a38'],['#2a3a6a','#4a5a8a','#3f7f6a','#2f6a58']];
+let AC;function beep(f,d){try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.type='triangle';g.gain.value=.08;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const ids=s=>document.getElementById(s);
+function tip(s){ids('guide').textContent='🐼 Mama Panda: '+s}
+function say(html,btn,cb){const m=ids('msg');ids('box').innerHTML=html+(btn?'<button id="go">'+btn+'</button>':'');m.classList.remove('hidden');if(btn)ids('go').onclick=()=>{m.classList.add('hidden');cb()};}
+function build(){
+  // AI-style level generator: gap size, rock height and spacing scale with skill + stage
+  const d=Math.min(1,skill*0.7+stage*0.08);
+  const len=1800+stage*350;
+  rocks=[];fruits=[];pits=[];parts=[];
+  let x=300;
+  while(x<len-250){
+    const w=40+Math.random()*30, h=30+d*50+Math.random()*30;
+    rocks.push({x,w,h});
+    if(Math.random()<0.7)fruits.push({x:x+w/2,y:G-h-40,got:false,e:FR[fruits.length%4]});
+    const gap=130+d*120+Math.random()*60;
+    if(stage>1&&Math.random()<0.3+d*0.3){const pw=Math.min(gap-70,55+d*45);pits.push({x:x+w+(gap-pw)/2,w:pw});fruits.push({x:x+w+gap/2,y:G-120,got:false,e:FR[fruits.length%4]})}
+    x+=w+gap;
+  }
+  baby={x:len,y:G-34};
+  p={x:60,y:G-40,vy:0,on:true,w:34,h:40,dir:1};
+  camX=0;coll=0;stageStart=performance.now();deaths=0;
+  ids('stage').textContent='Stage '+stage;
+  const tc=TH[(stage-1)%3];cv.style.background='linear-gradient('+tc[0]+','+tc[1]+')';
+  tip(stage>1?'Stage '+stage+'! Watch out for holes. Jump over them!':'Ready? Jump the rocks and find my baby!');
+}
+function start(){stage=1;fruit=0;lives=3;skill=0.5;build();state='play';ids('hearts').textContent='🐼🐼🐼';ids('fruit').textContent='🍎 0';}
+function die(){
+  lives--;deaths++;ids('hearts').textContent='🐼'.repeat(Math.max(lives,0));
+  skill=Math.max(0,skill-0.12); // struggling -> easier
+  beep(200,.3);tip(skill<.35?'Tap JUMP right at the edge. You can do it!':'Oops! Try again, you are close!');
+  if(lives<=0){state='over';say('Oh no! 🐼<small>The babies still need you. Stage reached: '+stage+'</small>','Play again',start);return}
+  let sx=Math.max(60,p.x-200);
+  while(sx>60&&(pits.some(q=>sx+50>q.x&&sx-20<q.x+q.w)||rocks.some(r=>sx+50>r.x&&sx-20<r.x+r.w)))sx-=15;
+  p.x=sx;p.y=G-40;p.vy=0;
+  state='play';
+}
+function win(){
+  state='pause';
+  const secs=(performance.now()-stageStart)/1000;
+  const fast=secs<25+stage*5&&deaths===0;
+  skill=Math.min(1,skill+(fast?0.18:deaths===0?0.08:0));
+  const lvl=skill<.35?'Cozy':skill<.65?'Medium':'Brave';
+  beep(660,.15);setTimeout(()=>beep(880,.3),160);
+  say('Baby panda saved! 🎉<small>'+(coll===fruits.length?'⭐ All '+coll+' fruits collected! ':'You got '+coll+' of '+fruits.length+' fruits. ')+'The game saw how you played and picked <b>'+lvl+'</b> rocks for the next stage.</small>','Next stage',()=>{stage++;build();state='play'});
+}
+function jump(){if(state==='play'&&p.on){p.vy=-11.5;p.on=false;beep(500,.08)}}
+function reset(){}
+window.addEventListener('keydown',e=>{keys[e.key]=1;if(e.key===' '||e.key==='ArrowUp'){jump();e.preventDefault()}});
+window.addEventListener('keyup',e=>keys[e.key]=0);
+function hold(id,k){const b=ids(id);['pointerdown'].forEach(t=>b.addEventListener(t,e=>{e.preventDefault();keys[k]=1}));['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>keys[k]=0));}
+hold('left','ArrowLeft');hold('right','ArrowRight');
+ids('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+cv.addEventListener('pointerdown',jump);
+function groundAt(x){for(const q of pits)if(x>q.x&&x<q.x+q.w)return H+200;for(const r of rocks){if(x>r.x&&x<r.x+r.w)return G-r.h}return G}
+function update(){
+  const sp=3.2;
+  if(keys.ArrowLeft){p.x-=sp;p.dir=-1}
+  if(keys.ArrowRight||true){if(!keys.ArrowLeft){p.x+=sp*(keys.ArrowRight?1.3:0.9);p.dir=1}}
+  p.vy+=0.6;p.y+=p.vy;
+  const gy=Math.min(groundAt(p.x+4),groundAt(p.x+p.w-4));
+  if(p.y+p.h>=gy&&p.vy>=0&&(p.y+p.h-p.vy-1)<=gy+2){p.y=gy-p.h;p.vy=0;p.on=true}
+  else if(p.y+p.h>gy+6&&p.on===false&&p.y+p.h>=gy){/* side hit */ }
+  // side collision with rock
+  for(const r of rocks){if(p.x+p.w>r.x+4&&p.x<r.x+r.w-4&&p.y+p.h>G-r.h+8){p.x=p.dir>0?r.x-p.w+4:r.x+r.w-4}}
+  if(p.x<0)p.x=0;
+  if(p.y>H+50)die();
+  for(const f of fruits){if(!f.got&&Math.abs(f.x-(p.x+17))<24&&Math.abs(f.y-(p.y+20))<30){f.got=true;fruit++;coll++;ids('fruit').textContent='🍎 '+fruit;beep(900,.08);tip('Yum, a '+FN[FR.indexOf(f.e)]+'! That is '+coll+' of '+fruits.length+'.');for(let i=0;i<8;i++)parts.push({x:f.x,y:f.y,vx:Math.random()*6-3,vy:Math.random()*-4,l:25})}}
+  if(p.x+p.w>=baby.x-6)win();
+  camX=Math.max(0,p.x-160);
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  drawJungle();
+  
+  
+  
+  ctx.globalAlpha=1;
+  ctx.save();ctx.translate(-camX,0);
+  // ground (a gap-free strip; rocks are the obstacles)
+  const th=TH[(stage-1)%3];ctx.fillStyle=th[2];ctx.fillRect(camX-10,G,W+20,H-G);
+  ctx.fillStyle=th[3];ctx.fillRect(camX-10,G,W+20,8);for(const q of pits)ctx.clearRect(q.x,G,q.w,H-G);
+  for(const r of rocks){ctx.fillStyle='#8a8f98';rr(r.x,G-r.h,r.w,r.h,10);ctx.fillStyle='#5fae4f';rr(r.x-2,G-r.h-2,r.w+4,12,6)}
+  ctx.font='26px serif';
+  for(const f of fruits)if(!f.got)ctx.fillText(f.e,f.x-13,f.y+10+Math.sin(t/10+f.x)*3);
+  parts=parts.filter(q=>q.l>0);ctx.font='14px serif';for(const q of parts){q.x+=q.vx;q.y+=q.vy;q.vy+=.3;q.l--;ctx.fillText('✨',q.x,q.y)}
+  ctx.font='34px serif';ctx.fillText('🐼',baby.x-8,baby.y+30-Math.abs(Math.sin(t/8))*8);
+  ctx.font='11px sans-serif';ctx.fillStyle='#23352b';ctx.fillText('help!',baby.x-8,baby.y-6);
+  // panda
+  ctx.save();ctx.translate(p.x+17,p.y+20);if(p.dir<0)ctx.scale(-1,1);
+  ctx.scale(1.1,1.1);ctx.translate(0,-6);const lg=p.on?Math.sin(t/3)*4:0,bk='#1b1b1f';ctx.lineWidth=1.5;ctx.strokeStyle='#111';
+  const s=p.on?Math.sin(t/5):0,a=s*.6,k=p.on?0:(p.vy<0?.9:.5);limb(-10,14,a+k,7,12);limb(10,14,-a+k,7,12);ctx.translate(0,-Math.abs(s)*1.8);ctx.rotate(s*.04);
+  const g=ctx.createRadialGradient(-4,-2,3,0,4,20);g.addColorStop(0,'#fff');g.addColorStop(1,'#d3d8dc');
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,6,19,16,0,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle=bk;ctx.beginPath();ctx.ellipse(0,0,19,6,0,0,7);ctx.fill();
+  limb(-16,4,-a-k,11,11);limb(16,4,a-k,11,11);
+  ctx.beginPath();ctx.arc(-13,-20,6.5,0,7);ctx.arc(13,-20,6.5,0,7);ctx.fill();
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,-10,17,14,0,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle=bk;ctx.beginPath();ctx.ellipse(-6,-9,4.2,5.5,0.5,0,7);ctx.ellipse(6,-9,4.2,5.5,-0.5,0,7);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-6,-9,2.4,0,7);ctx.arc(6,-9,2.4,0,7);ctx.fill();
+  ctx.fillStyle='#2a1a10';ctx.beginPath();ctx.arc(-5.5,-9,1.4,0,7);ctx.arc(6.5,-9,1.4,0,7);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-5,-9.6,.6,0,7);ctx.arc(7,-9.6,.6,0,7);ctx.fill();
+  ctx.fillStyle='#f1ede6';ctx.beginPath();ctx.ellipse(0,-3.5,5.5,4,0,0,7);ctx.fill();
+  ctx.fillStyle=bk;ctx.beginPath();ctx.ellipse(0,-5.5,2.4,1.6,0,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(0,-3.5,2.5,0.2,Math.PI-0.2);ctx.stroke();
+  ctx.fillStyle='rgba(255,120,140,.45)';ctx.beginPath();ctx.arc(-11,-4,3,0,7);ctx.arc(11,-4,3,0,7);ctx.fill();
+  
+  
+  
+  
+  
+  ctx.restore();ctx.restore();
+}
+function limb(x,y,a,l,w){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#1b1b1f';ctx.beginPath();ctx.ellipse(0,l/2,w/2,l/2+2,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(0,l,w/2+1,3.5,0,0,7);ctx.fill();ctx.restore()}
+function drawJungle(){
+  const si=(stage-1)%3,pal=[['#2f7a4a','#1f5a38','#5a3b22','#3f9a58'],['#4a7a3a','#35592b','#5a3b22','#6aa04a'],['#1f4a4a','#143838','#3a2a22','#2a6a5a']][si];
+  ctx.globalAlpha=.55;ctx.fillStyle=pal[1];
+  for(let i=0;i<9;i++){const x=((i*110-camX*0.15)%(W+200)+W+200)%(W+200)-60,r=45+(i%3)*14;ctx.beginPath();ctx.arc(x,G-70-(i%2)*18,r,0,7);ctx.fill()}
+  ctx.globalAlpha=.92;
+  for(let i=0;i<6;i++){const x=((i*170-camX*0.35)%(W+240)+W+240)%(W+240)-40;
+    ctx.fillStyle=pal[2];ctx.fillRect(x,40,16,G-40);
+    ctx.fillStyle=pal[0];ctx.beginPath();ctx.arc(x+8,40,46,0,7);ctx.arc(x-26,62,32,0,7);ctx.arc(x+42,62,32,0,7);ctx.fill();
+    ctx.fillStyle=pal[3];ctx.beginPath();ctx.arc(x+2,28,22,0,7);ctx.fill()}
+  ctx.globalAlpha=1;ctx.strokeStyle=pal[1];ctx.lineWidth=3;
+  for(let i=0;i<7;i++){const x=((i*130-camX*0.6)%(W+160)+W+160)%(W+160)-20,l=60+(i%3)*35,sw=Math.sin(t/40+i)*6;ctx.beginPath();ctx.moveTo(x,0);ctx.quadraticCurveTo(x+sw,l/2,x+sw*1.5,l);ctx.stroke();ctx.fillStyle=pal[3];ctx.beginPath();ctx.ellipse(x+sw*1.5,l+4,6,9,0,0,7);ctx.fill()}
+  ctx.globalAlpha=.12;ctx.fillStyle='#fff7c2';
+  for(let i=0;i<3;i++){const x=120+i*210;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+60,0);ctx.lineTo(x+20,G);ctx.lineTo(x-60,G);ctx.fill()}
+  if(si===2){ctx.globalAlpha=.3;ctx.fillStyle='#0a1432';ctx.fillRect(0,0,W,H)}
+  ctx.globalAlpha=1;
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function loop(){t++;if(state==='play')update();draw();requestAnimationFrame(loop)}
+build();draw();loop();
+say('Panda Rescue 🐼<small>Tap JUMP (or the screen) to hop the rocks. Hold ▶ to run faster. Grab fruit and save the baby! The game learns how you play and adjusts the next stage.</small>','Start',start);
+</script>
+</body>
+</html>
