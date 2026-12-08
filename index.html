@@ -4,175 +4,198 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Panda Rescue</title>
+<meta name="claude:search" content="Panda Rescue is a kids' endless-runner style adventure with 20 long levels, three lanes, and many magical worlds such as fairy garden, candy kingdom, crystal cave and cloud castle. A chubby panda dodges different traps, collects fruit and saves a baby panda to bamboo-flute jungle music. Like Subway Surfers for young children.">
 <style>
-:root{--sky:#bfe9f5;--sky2:#e9f8ee;--ink:#23352b;--card:#ffffff;--accent:#ff8a3d;--leaf:#4caf6a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sky:#1d3a4a;--sky2:#23402f;--ink:#eef7f0;--card:#2b3f35}}
+:root{--ink:#23352b;--card:#fff;--leaf:#4caf6a;--accent:#ff8a3d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#eef7f0;--card:#2b3f35}}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--sky);color:var(--ink);font-family:"Baloo 2","Trebuchet MS",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+html,body{margin:0;height:100%;background:#9ad6e8;color:var(--ink);font-family:"Baloo 2","Trebuchet MS",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 #wrap{display:flex;flex-direction:column;align-items:center;height:100%;padding:8px;gap:6px}
-#hud{display:flex;justify-content:space-between;width:100%;max-width:640px;font-weight:800;font-size:18px}
-canvas{width:100%;max-width:640px;flex:1;min-height:0;border-radius:18px;background:linear-gradient(var(--sky),var(--sky2));touch-action:none}
-#btns{display:flex;gap:10px;width:100%;max-width:640px}
-button{flex:1;font:inherit;font-weight:800;font-size:20px;padding:14px;border:0;border-radius:16px;background:var(--leaf);color:#fff;cursor:pointer}
-button.jump{background:var(--accent)}
+#hud{display:flex;justify-content:space-between;width:100%;max-width:640px;font-weight:800;font-size:15px}
+#pbw{width:100%;max-width:640px;height:8px;background:rgba(0,0,0,.2);border-radius:6px;overflow:hidden}
+#pb{height:100%;width:0;background:var(--accent)}
 #guide{width:100%;max-width:640px;background:var(--card);border-radius:14px;padding:6px 12px;font-weight:700;font-size:15px;min-height:32px}
+canvas{width:100%;max-width:640px;flex:1;min-height:0;border-radius:18px;touch-action:none;background:#fff}
+#btns{display:flex;gap:8px;width:100%;max-width:640px}
+button{flex:1;font:inherit;font-weight:800;font-size:20px;padding:14px;border:0;border-radius:16px;background:var(--leaf);color:#fff;cursor:pointer}
+button.jump{background:var(--accent);flex:2}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
-#msg div{background:var(--card);padding:18px 24px;border-radius:20px;text-align:center;font-weight:800;font-size:20px;max-width:80%;pointer-events:auto}
-#msg small{display:block;font-weight:600;font-size:15px;margin-top:6px;opacity:.8}
+#msg>div{background:var(--card);padding:18px 24px;border-radius:20px;text-align:center;font-weight:800;font-size:20px;max-width:84%;pointer-events:auto}
+#msg small{display:block;font-weight:600;font-size:15px;margin-top:6px;opacity:.85}
 #msg button{margin-top:12px;width:100%}
+select{font:inherit;font-size:16px;margin-top:8px;padding:6px;border-radius:10px}
 .hidden{display:none!important}
 </style>
 </head>
 <body>
 <div id="wrap">
-  <div id="hud"><span id="stage">Stage 1</span><span id="fruit">🍎 0</span><span id="hearts">🐼🐼🐼</span></div>
-  <div id="guide">🐼 Mama Panda: Ready? Let's go!</div>
+  <div id="hud"><span id="stage"></span><span id="fruit">🍎 0</span><span id="hearts"></span><span id="snd">🔊</span></div>
+  <div id="pbw"><div id="pb"></div></div>
+  <div id="guide">🐼 Mama Panda: Ready? Let’s go!</div>
   <canvas id="c" width="640" height="360"></canvas>
-  <div id="btns"><button id="left">◀</button><button id="jump" class="jump">JUMP</button><button id="right">▶</button></div>
+  <div id="btns"><button id="up">▲</button><button id="jump" class="jump">JUMP</button><button id="dn">▼</button></div>
 </div>
 <div id="msg"><div id="box"></div></div>
 <script>
-const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-const W=640,H=360,G=300;
-let stage=1,fruit=0,lives=3,state='menu';
-let skill=0.5; // adaptive difficulty: 0 easy .. 1 hard
-let deaths=0,stageStart=0,coll=0,totalFruit=0;
-let p,rocks,fruits,baby,camX,keys={},pits=[],parts=[],t=0;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),ids=s=>document.getElementById(s);
+const W=640,H=360,TOTAL=20,LG=[228,266,304],SCL=l=>[.78,.89,1][l];
+const TH=[
+['Bamboo Valley','#d4f0c0','#8fd08a','#6fbf5a','#4a8a3a','#5aaa6a',['🎋','🐼','⛩️'],'🎋','🌰','🦅','#8a6a3a','#9be07a',.6,0],
+['Fairy Garden','#ffd6f0','#e8d4ff','#8fe39a','#5cbf7a','#e0a8f0',['🌷','🍄','🦋'],'🌹','🐌','🐝','#d890c0','#ffb0d8',.5,0],
+['Candy Kingdom','#ffc2e2','#fff0a8','#ff9ac6','#e0699f','#ffa0d0',['🍭','🧁','🍩'],'🍬','🍩','🎈','#ff7ab0','#ffffff',.4,0],
+['Crystal Cave','#2a1a5a','#6a3aa8','#7a5ac0','#4a3a88','#4a2a88',['💎','🔮','✨'],'💎','🔮','🦇','#9a7ae0','#d0b0ff',-.4,1],
+['Cloud Castle','#9ad8ff','#ffffff','#ffffff','#cfe8ff','#d8ecff',['🏰','☁️','🌈'],'⚡','🎈','🦅','#b8d4f0','#ffffff',.3,0],
+['Frozen Wonderland','#bfe6fa','#f2fbff','#f4fcff','#bcdcea','#dff0fa',['⛄','🌲','❄️'],'🧊','⛄','🐧','#8fd0ee','#ffffff',.9,0],
+['Mermaid Lagoon','#7fe0ee','#2a7fb8','#f5e3a8','#d4b878','#3a9ad0',['🐚','🌿','🐠'],'🐙','🐚','🐡','#5f9ab0','#cfefff',-.7,0],
+['Dragon Volcano','#3a1414','#a83a1a','#6a4a4a','#2a1a1a','#4a1a14',['🌋','🔥','🐲'],'🔥','🌑','🐉','#4a3236','#ffb24a',-.8,1],
+['Rainbow Meadow','#aee4ff','#fff6c0','#8ee06a','#5fb84a','#9ad87a',['🌈','🌻','🦄'],'🌻','🦔','🦋','#b0e090','#ffd0f0',.4,0],
+['Moonlit Palace','#150c38','#4a2a7a','#7a6ab8','#3a2a68','#2a1a58',['🏮','🌙','⛩️'],'🗡️','🌕','🦉','#6a5aa8','#ffe9a0',.2,1],
+['Enchanted Jungle','#bfe9a8','#5fbf6f','#4fa04a','#6a4a2a','#2f7a4a',['🌴','🦜','🌿'],'🌵','🥥','🐒','#7a5232','#7fd06a',.6,0]];
 const FR=['🍎','🍓','🍌','🍇'],FN=['apple','strawberry','banana','grape'];
-const TH=[['#bfe9f5','#e9f8ee','#6fbf73','#4a9a58'],['#ffd2a8','#fff0d9','#7aa34a','#5c8a38'],['#2a3a6a','#4a5a8a','#3f7f6a','#2f6a58']];
-let AC;function beep(f,d){try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.type='triangle';g.gain.value=.08;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
-const ids=s=>document.getElementById(s);
-function tip(s){ids('guide').textContent='🐼 Mama Panda: '+s}
-function say(html,btn,cb){const m=ids('msg');ids('box').innerHTML=html+(btn?'<button id="go">'+btn+'</button>':'');m.classList.remove('hidden');if(btn)ids('go').onclick=()=>{m.classList.add('hidden');cb()};}
+const PEN=[293.7,329.6,370,440,493.9,587.3,659.3,740],MEL=[[4,5,4,2,3,2,1,0],[2,4,5,7,5,4,2,3],[0,2,3,4,3,2,1,2]];
+let lvl=1,fruit=0,lives=5,state='menu',skill=.5,t=0,coll=0,t0=0,spd=3.2,len=1e4,camX=0,seg=0,mus=true,step=0,AC,p,ly=LG[1],obs=[],fruits=[],keys={};
+function note(f,d,ty,v,sl){try{AC=AC||new AudioContext();if(AC.state==='suspended')AC.resume();const o=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime;o.type=ty;o.frequency.setValueAtTime(f,n);if(sl)o.frequency.exponentialRampToValueAtTime(sl,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(AC.destination);o.start(n);o.stop(n+d)}catch(e){}}
+const beep=(f,d)=>note(f,d,'triangle',.08);
+setInterval(()=>{if(!mus||state!=='play')return;const b=MEL[Math.floor(step/8)%3],i=step%8;
+  note(PEN[b[i]],.5,'sine',.07);if(i%2===0)note(PEN[b[i]]/2,.55,'triangle',.04);
+  if(i===0||i===4)note(90,.28,'sine',.28,45);if(i===2||i===6)note(800,.06,'square',.015);
+  if(Math.random()<.07)note(2200,.15,'sine',.03,3200);step++},300);
+ids('snd').onclick=()=>{mus=!mus;ids('snd').textContent=mus?'🔊':'🔇'};
+const tip=s=>ids('guide').textContent='🐼 Mama Panda: '+s;
+function say(html,btn,cb){ids('box').innerHTML=html+(btn?'<button id="go">'+btn+'</button>':'');ids('msg').classList.remove('hidden');if(btn)ids('go').onclick=()=>{ids('msg').classList.add('hidden');cb()}}
+const E=(x,y,a,b,f,st,r)=>{ctx.fillStyle=f;ctx.beginPath();ctx.ellipse(x,y,a,b,r||0,0,7);ctx.fill();if(st)ctx.stroke()};
+const tri=(a,b,c,d,e,f,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.lineTo(e,f);ctx.fill()};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
+const ti=()=>(lvl*4+Math.floor(Math.min(camX/len,.999)*3)*4)%TH.length;
 function build(){
-  // AI-style level generator: gap size, rock height and spacing scale with skill + stage
-  const d=Math.min(1,skill*0.7+stage*0.08);
-  const len=1800+stage*350;
-  rocks=[];fruits=[];pits=[];parts=[];
-  let x=300;
-  while(x<len-250){
-    const w=40+Math.random()*30, h=30+d*50+Math.random()*30;
-    rocks.push({x,w,h});
-    if(Math.random()<0.7)fruits.push({x:x+w/2,y:G-h-40,got:false,e:FR[fruits.length%4]});
-    const gap=130+d*120+Math.random()*60;
-    if(stage>1&&Math.random()<0.3+d*0.3){const pw=Math.min(gap-70,55+d*45);pits.push({x:x+w+(gap-pw)/2,w:pw});fruits.push({x:x+w+gap/2,y:G-120,got:false,e:FR[fruits.length%4]})}
-    x+=w+gap;
+  spd=3+lvl*.05;len=spd*60*(190+lvl*9);
+  const d=Math.max(0,Math.min(1,(lvl-1)/19*.85+(skill-.5)*.25)),kinds=['block','spike','flyer','pit','roller','fire'].slice(0,Math.min(6,lvl+1));
+  obs=[];fruits=[];let x=500;
+  const fr=(x,l,z)=>fruits.push({x,l,z,e:FR[fruits.length%4],got:0});
+  while(x<len-500){
+    const c=Math.random()<.2+d*.5?2:1,ls=[0,1,2].sort(()=>Math.random()-.5);
+    for(let j=0;j<c;j++){
+      const k=kinds[Math.floor(Math.random()*kinds.length)],o={k,l:ls[j],x:x+Math.random()*50,w:40,h:0,fz:62+Math.random()*30};
+      if(k==='block'){o.w=44+Math.random()*16;o.h=28+d*30+Math.random()*20}
+      else if(k==='spike'){o.w=Math.random()<d?60:30;o.h=34}
+      else if(k==='pit')o.w=70+d*45;
+      obs.push(o);fr(o.x+o.w/2,o.l,k==='flyer'?8:75);
+    }
+    fr(x+30,ls[c],8);fr(x+110,ls[c],8);
+    x+=300-d*100+Math.random()*60;
   }
-  baby={x:len,y:G-34};
-  p={x:60,y:G-40,vy:0,on:true,w:34,h:40,dir:1};
-  camX=0;coll=0;stageStart=performance.now();deaths=0;
-  ids('stage').textContent='Stage '+stage;
-  const tc=TH[(stage-1)%3];cv.style.background='linear-gradient('+tc[0]+','+tc[1]+')';
-  tip(stage>1?'Stage '+stage+'! Watch out for holes. Jump over them!':'Ready? Jump the rocks and find my baby!');
+  p={x:60,l:1,z:0,vz:0,inv:0};ly=LG[1];camX=0;coll=0;seg=0;t0=performance.now();
+  ids('hearts').textContent='🐼'.repeat(lives);
+  ids('stage').textContent='Level '+lvl+'/'+TOTAL;
+  tip('Welcome to '+TH[ti()][0]+'! Dodge the traps and find my baby!');
 }
-function start(){stage=1;fruit=0;lives=3;skill=0.5;build();state='play';ids('hearts').textContent='🐼🐼🐼';ids('fruit').textContent='🍎 0';}
-function die(){
-  lives--;deaths++;ids('hearts').textContent='🐼'.repeat(Math.max(lives,0));
-  skill=Math.max(0,skill-0.12); // struggling -> easier
-  beep(200,.3);tip(skill<.35?'Tap JUMP right at the edge. You can do it!':'Oops! Try again, you are close!');
-  if(lives<=0){state='over';say('Oh no! 🐼<small>The babies still need you. Stage reached: '+stage+'</small>','Play again',start);return}
-  let sx=Math.max(60,p.x-200);
-  while(sx>60&&(pits.some(q=>sx+50>q.x&&sx-20<q.x+q.w)||rocks.some(r=>sx+50>r.x&&sx-20<r.x+r.w)))sx-=15;
-  p.x=sx;p.y=G-40;p.vy=0;
-  state='play';
+function start(l){lvl=l||1;fruit=0;lives=5;skill=.5;ids('fruit').textContent='🍎 0';build();state='play'}
+function hurt(m){
+  lives--;p.inv=100;skill=Math.max(0,skill-.05);beep(200,.3);ids('hearts').textContent='🐼'.repeat(Math.max(lives,0));
+  if(lives<=0){state='over';say('Oh no! 🐼<small>Let’s try Level '+lvl+' again.</small>','Try again',()=>{lives=5;build();state='play'})}else tip(m)
 }
 function win(){
-  state='pause';
-  const secs=(performance.now()-stageStart)/1000;
-  const fast=secs<25+stage*5&&deaths===0;
-  skill=Math.min(1,skill+(fast?0.18:deaths===0?0.08:0));
-  const lvl=skill<.35?'Cozy':skill<.65?'Medium':'Brave';
-  beep(660,.15);setTimeout(()=>beep(880,.3),160);
-  say('Baby panda saved! 🎉<small>'+(coll===fruits.length?'⭐ All '+coll+' fruits collected! ':'You got '+coll+' of '+fruits.length+' fruits. ')+'The game saw how you played and picked <b>'+lvl+'</b> rocks for the next stage.</small>','Next stage',()=>{stage++;build();state='play'});
+  state='pause';beep(660,.15);setTimeout(()=>beep(880,.3),160);
+  const secs=(performance.now()-t0)/1000;
+  skill=Math.min(1,skill+(lives>=4?.15:lives>=2?.07:0));
+  const star='You got '+coll+' fruits! ';
+  if(lvl>=TOTAL){say('YOU DID IT! 🏆<small>You saved every baby panda in all 20 levels!</small>','Play again',()=>start(1));return}
+  say('Baby panda saved! 🎉<small>'+star+'Next up: Level '+(lvl+1)+'.</small>','Next level',()=>{lvl++;lives=5;build();state='play'});
 }
-function jump(){if(state==='play'&&p.on){p.vy=-11.5;p.on=false;beep(500,.08)}}
-function reset(){}
-window.addEventListener('keydown',e=>{keys[e.key]=1;if(e.key===' '||e.key==='ArrowUp'){jump();e.preventDefault()}});
-window.addEventListener('keyup',e=>keys[e.key]=0);
-function hold(id,k){const b=ids(id);['pointerdown'].forEach(t=>b.addEventListener(t,e=>{e.preventDefault();keys[k]=1}));['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>keys[k]=0));}
-hold('left','ArrowLeft');hold('right','ArrowRight');
+function jump(){if(state==='play'&&p.z<=0){p.vz=12;beep(500,.08)}}
+function lane(d){if(state==='play')p.l=Math.max(0,Math.min(2,p.l+d))}
+addEventListener('keydown',e=>{keys[e.key]=1;if(e.key===' '){jump();e.preventDefault()}if(e.key==='ArrowUp'){lane(-1);e.preventDefault()}if(e.key==='ArrowDown'){lane(1);e.preventDefault()}});
+addEventListener('keyup',e=>keys[e.key]=0);
 ids('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
-cv.addEventListener('pointerdown',jump);
-function groundAt(x){for(const q of pits)if(x>q.x&&x<q.x+q.w)return H+200;for(const r of rocks){if(x>r.x&&x<r.x+r.w)return G-r.h}return G}
+ids('up').addEventListener('pointerdown',e=>{e.preventDefault();lane(-1)});
+ids('dn').addEventListener('pointerdown',e=>{e.preventDefault();lane(1)});
+let sy=0;cv.addEventListener('pointerdown',e=>sy=e.clientY);
+cv.addEventListener('pointerup',e=>{const dy=e.clientY-sy;if(dy<-30)lane(-1);else if(dy>30)lane(1);else jump()});
+const hit=o=>o.k==='block'?p.z<o.h-6:o.k==='spike'?p.z<30:o.k==='roller'?p.z<28:o.k==='fire'?(Math.sin(t/25+o.x)>0&&p.z<42):(()=>{const fz=o.fz+Math.sin(t/20+o.x)*28;return p.z<fz+16&&p.z+34>fz-16})();
 function update(){
-  const sp=3.2;
-  if(keys.ArrowLeft){p.x-=sp;p.dir=-1}
-  if(keys.ArrowRight||true){if(!keys.ArrowLeft){p.x+=sp*(keys.ArrowRight?1.3:0.9);p.dir=1}}
-  p.vy+=0.6;p.y+=p.vy;
-  const gy=Math.min(groundAt(p.x+4),groundAt(p.x+p.w-4));
-  if(p.y+p.h>=gy&&p.vy>=0&&(p.y+p.h-p.vy-1)<=gy+2){p.y=gy-p.h;p.vy=0;p.on=true}
-  else if(p.y+p.h>gy+6&&p.on===false&&p.y+p.h>=gy){/* side hit */ }
-  // side collision with rock
-  for(const r of rocks){if(p.x+p.w>r.x+4&&p.x<r.x+r.w-4&&p.y+p.h>G-r.h+8){p.x=p.dir>0?r.x-p.w+4:r.x+r.w-4}}
-  if(p.x<0)p.x=0;
-  if(p.y>H+50)die();
-  for(const f of fruits){if(!f.got&&Math.abs(f.x-(p.x+17))<24&&Math.abs(f.y-(p.y+20))<30){f.got=true;fruit++;coll++;ids('fruit').textContent='🍎 '+fruit;beep(900,.08);tip('Yum, a '+FN[FR.indexOf(f.e)]+'! That is '+coll+' of '+fruits.length+'.');for(let i=0;i<8;i++)parts.push({x:f.x,y:f.y,vx:Math.random()*6-3,vy:Math.random()*-4,l:25})}}
-  if(p.x+p.w>=baby.x-6)win();
-  camX=Math.max(0,p.x-160);
-}
-function draw(){
-  ctx.clearRect(0,0,W,H);
-  drawJungle();
-  
-  
-  
-  ctx.globalAlpha=1;
-  ctx.save();ctx.translate(-camX,0);
-  // ground (a gap-free strip; rocks are the obstacles)
-  const th=TH[(stage-1)%3];ctx.fillStyle=th[2];ctx.fillRect(camX-10,G,W+20,H-G);
-  ctx.fillStyle=th[3];ctx.fillRect(camX-10,G,W+20,8);for(const q of pits)ctx.clearRect(q.x,G,q.w,H-G);
-  for(const r of rocks){ctx.fillStyle='#8a8f98';rr(r.x,G-r.h,r.w,r.h,10);ctx.fillStyle='#5fae4f';rr(r.x-2,G-r.h-2,r.w+4,12,6)}
-  ctx.font='26px serif';
-  for(const f of fruits)if(!f.got)ctx.fillText(f.e,f.x-13,f.y+10+Math.sin(t/10+f.x)*3);
-  parts=parts.filter(q=>q.l>0);ctx.font='14px serif';for(const q of parts){q.x+=q.vx;q.y+=q.vy;q.vy+=.3;q.l--;ctx.fillText('✨',q.x,q.y)}
-  ctx.font='34px serif';ctx.fillText('🐼',baby.x-8,baby.y+30-Math.abs(Math.sin(t/8))*8);
-  ctx.font='11px sans-serif';ctx.fillStyle='#23352b';ctx.fillText('help!',baby.x-8,baby.y-6);
-  // panda
-  ctx.save();ctx.translate(p.x+17,p.y+20);if(p.dir<0)ctx.scale(-1,1);
-  ctx.scale(1.1,1.1);ctx.translate(0,-6);const lg=p.on?Math.sin(t/3)*4:0,bk='#1b1b1f';ctx.lineWidth=1.5;ctx.strokeStyle='#111';
-  const s=p.on?Math.sin(t/5):0,a=s*.6,k=p.on?0:(p.vy<0?.9:.5);limb(-10,14,a+k,7,12);limb(10,14,-a+k,7,12);ctx.translate(0,-Math.abs(s)*1.8);ctx.rotate(s*.04);
-  const g=ctx.createRadialGradient(-4,-2,3,0,4,20);g.addColorStop(0,'#fff');g.addColorStop(1,'#d3d8dc');
-  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,6,19,16,0,0,7);ctx.fill();ctx.stroke();
-  ctx.fillStyle=bk;ctx.beginPath();ctx.ellipse(0,0,19,6,0,0,7);ctx.fill();
-  limb(-16,4,-a-k,11,11);limb(16,4,a-k,11,11);
-  ctx.beginPath();ctx.arc(-13,-20,6.5,0,7);ctx.arc(13,-20,6.5,0,7);ctx.fill();
-  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,-10,17,14,0,0,7);ctx.fill();ctx.stroke();
-  ctx.fillStyle=bk;ctx.beginPath();ctx.ellipse(-6,-9,4.2,5.5,0.5,0,7);ctx.ellipse(6,-9,4.2,5.5,-0.5,0,7);ctx.fill();
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-6,-9,2.4,0,7);ctx.arc(6,-9,2.4,0,7);ctx.fill();
-  ctx.fillStyle='#2a1a10';ctx.beginPath();ctx.arc(-5.5,-9,1.4,0,7);ctx.arc(6.5,-9,1.4,0,7);ctx.fill();
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-5,-9.6,.6,0,7);ctx.arc(7,-9.6,.6,0,7);ctx.fill();
-  ctx.fillStyle='#f1ede6';ctx.beginPath();ctx.ellipse(0,-3.5,5.5,4,0,0,7);ctx.fill();
-  ctx.fillStyle=bk;ctx.beginPath();ctx.ellipse(0,-5.5,2.4,1.6,0,0,7);ctx.fill();
-  ctx.beginPath();ctx.arc(0,-3.5,2.5,0.2,Math.PI-0.2);ctx.stroke();
-  ctx.fillStyle='rgba(255,120,140,.45)';ctx.beginPath();ctx.arc(-11,-4,3,0,7);ctx.arc(11,-4,3,0,7);ctx.fill();
-  
-  
-  
-  
-  
-  ctx.restore();ctx.restore();
+  p.x+=spd*(keys.ArrowRight?1.25:1);p.z+=p.vz;p.vz-=.6;if(p.z<=0){p.z=0;p.vz=0}
+  if(p.inv>0)p.inv--;ly+=(LG[p.l]-ly)*.25;
+  for(const o of obs){
+    if(o.k==='roller'&&o.x<p.x+700&&o.x>p.x-200)o.x-=1.8;
+    if(o.l!==p.l||o.x>p.x+60||o.x+o.w<p.x||!(p.x+28>o.x+4&&p.x+6<o.x+o.w-4))continue;
+    if(o.k==='pit'){if(p.z<=0&&p.x+17>o.x&&p.x+17<o.x+o.w){const nx=Math.max(60,o.x-110);hurt('Oops, a hole! Jump over it!');p.x=nx;return}}
+    else if(p.inv<=0&&hit(o)){hurt(o.k==='flyer'?'Duck under it by switching lanes!':'Jump over it, or switch lanes!');return}
+  }
+  for(const f of fruits)if(!f.got&&f.l===p.l&&Math.abs(f.x-(p.x+17))<26&&Math.abs(f.z-p.z-14)<42){
+    f.got=1;fruit++;coll++;ids('fruit').textContent='🍎 '+fruit;beep(900,.08);
+    if(coll%4===0)tip('Yum, a '+FN[FR.indexOf(f.e)]+'! That is '+coll+' fruits!');
+  }
+  const sg=Math.floor(p.x/len*3);if(sg!==seg&&sg<3){seg=sg;tip('Now entering '+TH[ti()][0]+'!')}
+  ids('pb').style.width=Math.min(100,p.x/len*100)+'%';
+  if(p.x>=len)win();
+  camX=Math.max(0,p.x-130);
 }
 function limb(x,y,a,l,w){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#1b1b1f';ctx.beginPath();ctx.ellipse(0,l/2,w/2,l/2+2,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(0,l,w/2+1,3.5,0,0,7);ctx.fill();ctx.restore()}
-function drawJungle(){
-  const si=(stage-1)%3,pal=[['#2f7a4a','#1f5a38','#5a3b22','#3f9a58'],['#4a7a3a','#35592b','#5a3b22','#6aa04a'],['#1f4a4a','#143838','#3a2a22','#2a6a5a']][si];
-  ctx.globalAlpha=.55;ctx.fillStyle=pal[1];
-  for(let i=0;i<9;i++){const x=((i*110-camX*0.15)%(W+200)+W+200)%(W+200)-60,r=45+(i%3)*14;ctx.beginPath();ctx.arc(x,G-70-(i%2)*18,r,0,7);ctx.fill()}
-  ctx.globalAlpha=.92;
-  for(let i=0;i<6;i++){const x=((i*170-camX*0.35)%(W+240)+W+240)%(W+240)-40;
-    ctx.fillStyle=pal[2];ctx.fillRect(x,40,16,G-40);
-    ctx.fillStyle=pal[0];ctx.beginPath();ctx.arc(x+8,40,46,0,7);ctx.arc(x-26,62,32,0,7);ctx.arc(x+42,62,32,0,7);ctx.fill();
-    ctx.fillStyle=pal[3];ctx.beginPath();ctx.arc(x+2,28,22,0,7);ctx.fill()}
-  ctx.globalAlpha=1;ctx.strokeStyle=pal[1];ctx.lineWidth=3;
-  for(let i=0;i<7;i++){const x=((i*130-camX*0.6)%(W+160)+W+160)%(W+160)-20,l=60+(i%3)*35,sw=Math.sin(t/40+i)*6;ctx.beginPath();ctx.moveTo(x,0);ctx.quadraticCurveTo(x+sw,l/2,x+sw*1.5,l);ctx.stroke();ctx.fillStyle=pal[3];ctx.beginPath();ctx.ellipse(x+sw*1.5,l+4,6,9,0,0,7);ctx.fill()}
-  ctx.globalAlpha=.12;ctx.fillStyle='#fff7c2';
-  for(let i=0;i<3;i++){const x=120+i*210;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+60,0);ctx.lineTo(x+20,G);ctx.lineTo(x-60,G);ctx.fill()}
-  if(si===2){ctx.globalAlpha=.3;ctx.fillStyle='#0a1432';ctx.fillRect(0,0,W,H)}
+function panda(){
+  const sc=.78+(ly-228)/76*.22;
+  E(p.x+17,ly,17*sc,5*sc,'rgba(0,0,0,.25)');
+  if(p.inv>0&&t%8<4)return;
+  ctx.save();ctx.translate(p.x+17,ly-p.z-20*sc);ctx.scale(sc*1.1,sc*1.1);ctx.translate(0,-6);
+  const bk='#1b1b1f',gr=p.z<=0,s=gr?Math.sin(t/5):0,a=s*.6,k=gr?0:(p.vz>0?.9:.5);
+  ctx.lineWidth=1.5;ctx.strokeStyle='#111';
+  limb(-10,14,a+k,7,12);limb(10,14,-a+k,7,12);ctx.translate(0,-Math.abs(s)*1.8);ctx.rotate(s*.04);
+  const g=ctx.createRadialGradient(-4,-2,3,0,4,20);g.addColorStop(0,'#fff');g.addColorStop(1,'#d3d8dc');
+  E(0,6,19,16,g,1);E(0,0,19,6,bk);limb(-16,4,-a-k,11,11);limb(16,4,a-k,11,11);
+  E(-13,-20,6.5,6.5,bk);E(13,-20,6.5,6.5,bk);E(0,-10,17,14,g,1);
+  E(-6,-9,4.2,5.5,bk,0,.5);E(6,-9,4.2,5.5,bk,0,-.5);E(-6,-9,2.4,2.4,'#fff');E(6,-9,2.4,2.4,'#fff');
+  E(-5.5,-9,1.4,1.4,'#2a1a10');E(6.5,-9,1.4,1.4,'#2a1a10');E(-5,-9.6,.6,.6,'#fff');E(7,-9.6,.6,.6,'#fff');
+  E(0,-3.5,5.5,4,'#f1ede6');E(0,-5.5,2.4,1.6,bk);ctx.beginPath();ctx.arc(0,-3.5,2.5,.2,Math.PI-.2);ctx.stroke();
+  E(-11,-4,3,3,'rgba(255,120,140,.45)');E(11,-4,3,3,'rgba(255,120,140,.45)');
+  ctx.restore();
+}
+function babyHead(th){
+  const x=len+60,y=LG[1]-30-Math.abs(Math.sin(t/12))*4,bk='#1b1b1f';
+  E(x,LG[1]-4,28,10,th[10]);ctx.lineWidth=1.2;ctx.strokeStyle='#111';
+  E(x-11,y-12,5,5,bk);E(x+11,y-12,5,5,bk);E(x,y,14,12,'#fff',1);
+  E(x-5,y,3.4,4.4,bk,0,.5);E(x+5,y,3.4,4.4,bk,0,-.5);E(x-5,y,1.8,1.8,'#fff');E(x+5,y,1.8,1.8,'#fff');
+  E(x-5,y,1,1,'#2a1a10');E(x+5,y,1,1,'#2a1a10');E(x,y+5,2,1.4,bk);
+  ctx.fillStyle='#23352b';ctx.font='bold 13px sans-serif';ctx.fillText('help!',x-16,y-26);
+}
+function obj(o,th){
+  const sc=SCL(o.l);ctx.save();ctx.translate(o.x,LG[o.l]);ctx.scale(sc,sc);ctx.font='34px serif';
+  if(o.k==='block'){ctx.fillStyle=th[10];rr(0,-o.h,o.w,o.h,10);ctx.fillStyle='rgba(255,255,255,.35)';rr(3,-o.h+2,o.w-6,10,5);ctx.font='22px serif';ctx.fillText(th[6][1],o.w/2-11,-o.h+4)}
+  else if(o.k==='spike'){for(let i=0;i<o.w/30;i++)ctx.fillText(th[7],i*30,-2)}
+  else if(o.k==='roller'){ctx.translate(17,-17);ctx.rotate(-o.x/14);ctx.fillText(th[8],-17,12)}
+  else if(o.k==='flyer'){ctx.fillText(th[9],0,-(o.fz+Math.sin(t/20+o.x)*28)+12)}
+  else{const on=Math.sin(t/25+o.x)>0;ctx.globalAlpha=on?1:.3;ctx.font=(on?44:24)+'px serif';ctx.fillText('🔥',-2,-2)}
+  ctx.restore();
+}
+function bgd(th){
+  const c=camX,R=(i,s,m,n)=>(((i*m-c*s)%(n*m)+n*m)%(n*m))-m;
+  if(th[13]){ctx.fillStyle='#fff';for(let i=0;i<40;i++){ctx.globalAlpha=.3+.7*Math.abs(Math.sin(t/30+i));ctx.fillRect((i*89)%W,(i*47)%170,2,2)}ctx.globalAlpha=1}
+  for(let i=0;i<6;i++)E(R(i,.12,200,6)+100,236,130+(i%3)*30,70+(i%2)*25,th[5]);
+  for(let i=0;i<12;i++){ctx.font=(34+(i%3)*14)+'px serif';ctx.fillText(th[6][i%3],R(i,.3,120,12),222-(i%2)*8)}
+  for(let i=0;i<6;i++){ctx.font='64px serif';ctx.fillText(th[6][(i+1)%3],R(i,.55,230,6),226)}
+  ctx.fillStyle=th[11];ctx.globalAlpha=.8;
+  for(let i=0;i<30;i++){ctx.beginPath();ctx.arc(((i*97+Math.sin(t/40+i)*20-c*.6)%W+W)%W,((i*41+t*th[12]*(1+i%3*.5))%H+H)%H,2+i%3,0,7);ctx.fill()}
   ctx.globalAlpha=1;
 }
-function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function draw(){
+  const th=TH[ti()],gd=ctx.createLinearGradient(0,0,0,H);gd.addColorStop(0,th[1]);gd.addColorStop(1,th[2]);
+  ctx.fillStyle=gd;ctx.fillRect(0,0,W,H);bgd(th);
+  ctx.save();ctx.translate(-camX,0);
+  ctx.fillStyle=th[4];ctx.fillRect(camX-10,212,W+20,H);ctx.fillStyle=th[3];ctx.fillRect(camX-10,212,W+20,14);
+  ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;ctx.setLineDash([18,14]);ctx.lineDashOffset=(camX-10)%32;
+  for(const y of [247,285]){ctx.beginPath();ctx.moveTo(camX-10,y);ctx.lineTo(camX+W+10,y);ctx.stroke()}ctx.setLineDash([]);
+  const vis=o=>o.x>camX-130&&o.x<camX+W+20;
+  for(const o of obs)if(o.k==='pit'&&vis(o)){ctx.save();ctx.translate(o.x,LG[o.l]);E(o.w/2,0,o.w/2,11*SCL(o.l),'#12101a');ctx.restore()}
+  for(let l=0;l<3;l++){
+    for(const o of obs)if(o.l===l&&o.k!=='pit'&&vis(o))obj(o,th);
+    ctx.font='26px serif';for(const f of fruits)if(f.l===l&&!f.got&&vis(f))ctx.fillText(f.e,f.x-13,LG[l]-f.z-4+Math.sin(t/10+f.x)*3);
+    if(l===1)babyHead(th);
+    if(p.l===l)panda();
+  }
+  ctx.restore();
+}
 function loop(){t++;if(state==='play')update();draw();requestAnimationFrame(loop)}
 build();draw();loop();
-say('Panda Rescue 🐼<small>Tap JUMP (or the screen) to hop the rocks. Hold ▶ to run faster. Grab fruit and save the baby! The game learns how you play and adjusts the next stage.</small>','Start',start);
+const opts=Array.from({length:TOTAL},(_,i)=>'<option value="'+(i+1)+'">Level '+(i+1)+'</option>').join('');
+say('Panda Rescue 🐼<small>20 long levels through magical worlds. Tap JUMP to hop over traps. Swipe up/down or tap ▲ ▼ to change lanes. Grab fruit and save the baby!</small><select id="ls">'+opts+'</select>','Start',()=>start(+ids('ls').value));
 </script>
 </body>
 </html>
