@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panda Rescue</title>
+<meta name="claude:search" content="Panda Rescue is a kids' endless-runner style adventure with 20 long levels, three lanes, and many magical worlds such as fairy garden, candy kingdom, crystal cave and cloud castle. A chubby panda dodges different traps, collects fruit and saves a baby panda to bamboo-flute jungle music. Like Subway Surfers for young children.">
+<style>
+:root{--ink:#23352b;--card:#fff;--leaf:#4caf6a;--accent:#ff8a3d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#eef7f0;--card:#2b3f35}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#9ad6e8;color:var(--ink);font-family:"Baloo 2","Trebuchet MS",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#wrap{display:flex;flex-direction:column;align-items:center;height:100%;padding:8px;gap:6px}
+#hud{display:flex;justify-content:space-between;width:100%;max-width:640px;font-weight:800;font-size:15px}
+#pbw{width:100%;max-width:640px;height:8px;background:rgba(0,0,0,.2);border-radius:6px;overflow:hidden}
+#pb{height:100%;width:0;background:var(--accent)}
+#guide{width:100%;max-width:640px;background:var(--card);border-radius:14px;padding:6px 12px;font-weight:700;font-size:15px;min-height:32px}
+canvas{width:100%;max-width:640px;flex:1;min-height:0;border-radius:18px;touch-action:none;background:#fff}
+#ctl{display:flex;justify-content:space-between;align-items:flex-end;width:100%;max-width:640px}
+#joy{width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.2);position:relative;touch-action:none;flex:none;margin-bottom:60px}
+#knob{position:absolute;width:56px;height:56px;border-radius:50%;background:var(--accent);left:32px;top:32px;pointer-events:none}
+button{flex:1;font:inherit;font-weight:800;font-size:20px;padding:14px;border:0;border-radius:16px;background:var(--leaf);color:#fff;cursor:pointer}
+button.jump{background:var(--accent);width:120px;height:100px;border-radius:50%;flex:none;font-size:22px}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#msg>div{background:var(--card);padding:18px 24px;border-radius:20px;text-align:center;font-weight:800;font-size:20px;max-width:84%;pointer-events:auto}
+#msg small{display:block;font-weight:600;font-size:15px;margin-top:6px;opacity:.85}
+#msg button{margin-top:12px;width:100%}
+select{font:inherit;font-size:16px;margin-top:8px;padding:6px;border-radius:10px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud"><span id="stage"></span><span id="fruit">🍎 0</span><span id="hearts"></span><span id="snd">🔊</span></div>
+  <div id="pbw"><div id="pb"></div></div>
+  <div id="guide">🐼 Mama Panda: Ready? Let’s go!</div>
+  <canvas id="c" width="640" height="360"></canvas>
+  <div id="ctl"><div id="joy"><div id="knob"></div></div><button id="jump" class="jump">JUMP</button></div>
+</div>
+<div id="msg"><div id="box"></div></div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),ids=s=>document.getElementById(s);
+const W=640,H=360,TOTAL=20,LG=[228,266,304],SCL=l=>[.78,.89,1][l];
+const TH=[
+['Bamboo Valley','#d4f0c0','#8fd08a','#6fbf5a','#4a8a3a','#5aaa6a',['🎋','🐼','⛩️'],'🎋','🌰','🦅','#8a6a3a','#9be07a',.6,0],
+['Fairy Garden','#ffd6f0','#e8d4ff','#8fe39a','#5cbf7a','#e0a8f0',['🌷','🍄','🦋'],'🌹','🐌','🐝','#d890c0','#ffb0d8',.5,0],
+['Candy Kingdom','#ffc2e2','#fff0a8','#ff9ac6','#e0699f','#ffa0d0',['🍭','🧁','🍩'],'🍬','🍩','🎈','#ff7ab0','#ffffff',.4,0],
+['Crystal Cave','#2a1a5a','#6a3aa8','#7a5ac0','#4a3a88','#4a2a88',['💎','🔮','✨'],'💎','🔮','🦇','#9a7ae0','#d0b0ff',-.4,1],
+['Cloud Castle','#9ad8ff','#ffffff','#ffffff','#cfe8ff','#d8ecff',['🏰','☁️','🌈'],'⚡','🎈','🦅','#b8d4f0','#ffffff',.3,0],
+['Frozen Wonderland','#bfe6fa','#f2fbff','#f4fcff','#bcdcea','#dff0fa',['⛄','🌲','❄️'],'🧊','⛄','🐧','#8fd0ee','#ffffff',.9,0],
+['Mermaid Lagoon','#7fe0ee','#2a7fb8','#f5e3a8','#d4b878','#3a9ad0',['🐚','🌿','🐠'],'🐙','🐚','🐡','#5f9ab0','#cfefff',-.7,0],
+['Dragon Volcano','#3a1414','#a83a1a','#6a4a4a','#2a1a1a','#4a1a14',['🌋','🔥','🐲'],'🔥','🌑','🐉','#4a3236','#ffb24a',-.8,1],
+['Rainbow Meadow','#aee4ff','#fff6c0','#8ee06a','#5fb84a','#9ad87a',['🌈','🌻','🦄'],'🌻','🦔','🦋','#b0e090','#ffd0f0',.4,0],
+['Moonlit Palace','#150c38','#4a2a7a','#7a6ab8','#3a2a68','#2a1a58',['🏮','🌙','⛩️'],'🗡️','🌕','🦉','#6a5aa8','#ffe9a0',.2,1],
+['Enchanted Jungle','#bfe9a8','#5fbf6f','#4fa04a','#6a4a2a','#2f7a4a',['🌴','🦜','🌿'],'🌵','🥥','🐒','#7a5232','#7fd06a',.6,0]];
+const FR=['🍎','🍓','🍌','🍇'],FN=['apple','strawberry','banana','grape'];
+const PEN=[293.7,329.6,370,440,493.9,587.3,659.3,740],MEL=[[4,5,4,2,3,2,1,0],[2,4,5,7,5,4,2,3],[0,2,3,4,3,2,1,2]];
+let lvl=1,fruit=0,lives=5,state='menu',skill=.5,t=0,coll=0,t0=0,spd=3.2,len=1e4,camX=0,seg=0,mus=true,step=0,AC,p,ly=LG[1],obs=[],fruits=[],keys={};
+function note(f,d,ty,v,sl){try{AC=AC||new AudioContext();if(AC.state==='suspended')AC.resume();const o=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime;o.type=ty;o.frequency.setValueAtTime(f,n);if(sl)o.frequency.exponentialRampToValueAtTime(sl,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(AC.destination);o.start(n);o.stop(n+d)}catch(e){}}
+const beep=(f,d)=>note(f,d,'triangle',.08);
+setInterval(()=>{if(!mus||state!=='play')return;const b=MEL[Math.floor(step/8)%3],i=step%8;
+  note(PEN[b[i]],.5,'sine',.07);if(i%2===0)note(PEN[b[i]]/2,.55,'triangle',.04);
+  if(i===0||i===4)note(90,.28,'sine',.28,45);if(i===2||i===6)note(800,.06,'square',.015);
+  if(Math.random()<.07)note(2200,.15,'sine',.03,3200);step++},250);
+ids('snd').onclick=()=>{mus=!mus;ids('snd').textContent=mus?'🔊':'🔇'};
+const tip=s=>ids('guide').textContent='🐼 Mama Panda: '+s;
+function say(html,btn,cb){ids('box').innerHTML=html+(btn?'<button id="go">'+btn+'</button>':'');ids('msg').classList.remove('hidden');if(btn)ids('go').onclick=()=>{ids('msg').classList.add('hidden');cb()}}
+const E=(x,y,a,b,f,st,r)=>{ctx.fillStyle=f;ctx.beginPath();ctx.ellipse(x,y,a,b,r||0,0,7);ctx.fill();if(st)ctx.stroke()};
+const tri=(a,b,c,d,e,f,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.lineTo(e,f);ctx.fill()};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
+const ti=()=>(lvl*4+Math.floor(camX/3500)*4)%TH.length;
+let jx=0,jy=0,aq=30,bq=20,ac=0,bc=0,need=2,saved=0,baby=null,fol=[],gx=0,phase=1;
+function hud(){ids('fruit').textContent='🍎'+ac+'/'+aq+' 🍌'+bc+'/'+bq+' 👶'+saved+'/'+need;ids('pb').style.width=Math.min(100,(ac+bc)/(aq+bq)*80+saved/need*20)+'%'}
+function gen(){
+  const d=Math.max(0,Math.min(1,(lvl-1)/19*.8+(skill-.5)*.25)),kinds=['block','spike','flyer','pit','roller','fire'].slice(0,Math.min(6,lvl+1));
+  while(gx<p.x+1400){
+    const c=Math.random()<.15+d*.5?2:1,ls=[0,1,2].sort(()=>Math.random()-.5),e=Math.random()<.6?'🍎':'🍌';
+    for(let j=0;j<c;j++){
+      const k=kinds[Math.floor(Math.random()*kinds.length)],o={k,l:ls[j],x:gx+Math.random()*40,w:40,h:0,fz:62+Math.random()*30};
+      if(k==='block'){o.w=44+Math.random()*16;o.h=26+d*24+Math.random()*16}else if(k==='spike'){o.w=Math.random()<d?60:30;o.h=34}else if(k==='pit')o.w=70+d*40;
+      obs.push(o);fruits.push({x:o.x+o.w/2,l:o.l,z:k==='flyer'?8:55,e:Math.random()<.6?'🍎':'🍌',got:0});
+    }
+    for(let i=0;i<6;i++)fruits.push({x:gx+i*42,l:ls[c],z:8,e,got:0});
+    gx+=290-d*80+Math.random()*60;
+  }
+  if(obs.length>140){obs=obs.filter(o=>o.x>p.x-300);fruits=fruits.filter(f=>f.x>p.x-300&&!f.got)}
+}
+function build(){
+  spd=5.2+lvl*.08;aq=30+Math.floor((lvl-1)/2);bq=20+Math.floor((lvl-1)/3);need=2+Math.floor((lvl-1)/4);
+  ac=bc=saved=0;baby=null;fol=[];obs=[];fruits=[];gx=500;seg=0;phase=1;
+  p={x:60,dp:1,z:0,vz:0,inv:0};ly=LG[1];camX=0;gen();hud();
+  ids('hearts').textContent='🐼'.repeat(lives);ids('stage').textContent='Level '+lvl+'/'+TOTAL;
+  tip('Mission: collect '+aq+' apples and '+bq+' bananas, then find your '+need+' babies!');
+}
+function start(l){lvl=l||1;lives=5;skill=.5;build();state='play'}
+function hurt(m){
+  lives--;p.inv=100;skill=Math.max(0,skill-.05);beep(200,.3);ids('hearts').textContent='🐼'.repeat(Math.max(lives,0));
+  if(lives<=0){state='over';say('Oh no! 🐼<small>Let’s try Level '+lvl+' again.</small>','Try again',()=>{lives=5;build();state='play'})}else tip(m)
+}
+function win(){
+  state='pause';beep(660,.15);setTimeout(()=>beep(880,.3),160);skill=Math.min(1,skill+(lives>=4?.15:lives>=2?.07:0));
+  if(lvl>=TOTAL){say('YOU DID IT! 🏆<small>You saved every baby panda in all 20 levels!</small>','Play again',()=>start(1));return}
+  say('Level complete! 🎉<small>All '+need+' babies are safe with you. Next: Level '+(lvl+1)+' with '+(2+Math.floor(lvl/4))+' babies to find.</small>','Next level',()=>{lvl++;lives=5;build();state='play'});
+}
+function jump(){if(state==='play'&&p.z<=0){p.vz=11.5;beep(500,.08)}}
+addEventListener('keydown',e=>{keys[e.key]=1;if(e.key===' '){jump();e.preventDefault()}if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key]=0);
+ids('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+cv.addEventListener('pointerdown',jump);
+const joy=ids('joy'),kn=ids('knob');
+function jset(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}jx=x;jy=y;kn.style.left=(32+x*32)+'px';kn.style.top=(32+y*32)+'px'}
+const jend=()=>{jx=jy=0;kn.style.left=kn.style.top='32px'};
+joy.addEventListener('pointerdown',e=>{e.preventDefault();joy.setPointerCapture(e.pointerId);jset(e)});
+joy.addEventListener('pointermove',e=>{if(joy.hasPointerCapture(e.pointerId))jset(e)});
+joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
+const hit=o=>o.k==='block'?p.z<o.h-6:o.k==='spike'?p.z<30:o.k==='roller'?p.z<28:o.k==='fire'?(Math.sin(t/25+o.x)>0&&p.z<42):(()=>{const fz=o.fz+Math.sin(t/20+o.x)*28;return p.z<fz+16&&p.z+34>fz-16})();
+function newBaby(){baby={x:p.x+650};obs=obs.filter(o=>o.x<baby.x-140||o.x>baby.x+140)}
+function update(){
+  const ix=Math.max(-1,Math.min(1,jx+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))),iy=Math.max(-1,Math.min(1,jy+(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0)));
+  p.x+=spd*(1+ix*.3);p.dp=Math.max(0,Math.min(2,p.dp+iy*.075));
+  p.z+=p.vz;p.vz-=.85;if(p.z<=0){p.z=0;p.vz=0}
+  if(p.inv>0)p.inv--;ly=LG[0]+p.dp*38;gen();
+  for(const o of obs){
+    if(o.k==='roller'&&o.x<p.x+800&&o.x>p.x-200)o.x-=2.2;
+    if(Math.abs(p.dp-o.l)>.55||o.x>p.x+60||o.x+o.w<p.x||!(p.x+28>o.x+4&&p.x+6<o.x+o.w-4))continue;
+    if(o.k==='pit'){if(p.z<=0&&p.x+17>o.x&&p.x+17<o.x+o.w){const nx=Math.max(60,o.x-120);hurt('Oops, a hole! Jump over it!');p.x=nx;return}}
+    else if(p.inv<=0&&hit(o)){hurt(o.k==='flyer'?'Steer around it with the joystick!':'Jump over it, or steer around!');return}
+  }
+  for(const f of fruits)if(!f.got&&Math.abs(p.dp-f.l)<.6&&Math.abs(f.x-(p.x+17))<26&&Math.abs(f.z-p.z-14)<44){
+    f.got=1;beep(900,.08);if(f.e==='🍎')ac=Math.min(aq,ac+1);else bc=Math.min(bq,bc+1);hud();
+    if((ac+bc)%10===0)tip('Yum! '+ac+' apples and '+bc+' bananas so far!');
+    if(phase===1&&ac>=aq&&bc>=bq){phase=2;newBaby();tip('Mission fruit done! Now find your baby panda!')}
+  }
+  if(baby&&Math.abs(p.dp-1)<.9&&Math.abs(baby.x-(p.x+17))<45){
+    saved++;fol.push({dp:p.dp,x:p.x-46,z:0});hud();beep(780,.12);setTimeout(()=>beep(990,.2),120);
+    if(saved>=need){baby=null;win();return}
+    newBaby();tip('Baby '+saved+' follows you now! Find the next one!');
+  }
+  fol.forEach((f,i)=>{f.dp+=(p.dp-f.dp)*.12;f.x=p.x-46*(i+1);f.z=p.z*.8});
+  const sg=Math.floor(p.x/3500);if(sg!==seg){seg=sg;tip('Now entering '+TH[ti()][0]+'!')}
+  camX=Math.max(0,p.x-130);
+}
+function mini(f){
+  const y=LG[0]+f.dp*38,sc=.78+(y-228)/76*.22,bk='#1b1b1f',w=Math.sin(t/5)*2;
+  E(f.x+14,y,12*sc,4*sc,'rgba(0,0,0,.25)');ctx.save();ctx.translate(f.x+14,y-f.z-14*sc);ctx.scale(sc*.8,sc*.8);ctx.lineWidth=1.2;ctx.strokeStyle='#111';
+  E(-9,12+w,6,5,bk);E(9,12-w,6,5,bk);E(0,3,13,11,'#fff',1);E(-9,-12,5,5,bk);E(9,-12,5,5,bk);E(0,-6,12,10,'#fff',1);
+  E(-4.5,-6,3.2,4,bk,0,.5);E(4.5,-6,3.2,4,bk,0,-.5);E(-4.5,-6,1.5,1.5,'#fff');E(4.5,-6,1.5,1.5,'#fff');E(0,-1,2,1.4,bk);ctx.restore();
+}
+function limb(x,y,a,l,w){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#1b1b1f';ctx.beginPath();ctx.ellipse(0,l/2,w/2,l/2+2,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(0,l,w/2+1,3.5,0,0,7);ctx.fill();ctx.restore()}
+function panda(){
+  const sc=.78+(ly-228)/76*.22;
+  E(p.x+17,ly,17*sc,5*sc,'rgba(0,0,0,.25)');
+  if(p.inv>0&&t%8<4)return;
+  ctx.save();ctx.translate(p.x+17,ly-p.z-20*sc);ctx.scale(sc*1.1,sc*1.1);ctx.translate(0,-6);
+  const bk='#1b1b1f',gr=p.z<=0,s=gr?Math.sin(t/5):0,a=s*.6,k=gr?0:(p.vz>0?.9:.5);
+  ctx.lineWidth=1.5;ctx.strokeStyle='#111';
+  limb(-10,14,a+k,7,12);limb(10,14,-a+k,7,12);ctx.translate(0,-Math.abs(s)*1.8);ctx.rotate(s*.04);
+  const g=ctx.createRadialGradient(-4,-2,3,0,4,20);g.addColorStop(0,'#fff');g.addColorStop(1,'#d3d8dc');
+  E(0,6,19,16,g,1);E(0,0,19,6,bk);limb(-16,4,-a-k,11,11);limb(16,4,a-k,11,11);
+  E(-13,-20,6.5,6.5,bk);E(13,-20,6.5,6.5,bk);E(0,-10,17,14,g,1);
+  E(-6,-9,4.2,5.5,bk,0,.5);E(6,-9,4.2,5.5,bk,0,-.5);E(-6,-9,2.4,2.4,'#fff');E(6,-9,2.4,2.4,'#fff');
+  E(-5.5,-9,1.4,1.4,'#2a1a10');E(6.5,-9,1.4,1.4,'#2a1a10');E(-5,-9.6,.6,.6,'#fff');E(7,-9.6,.6,.6,'#fff');
+  E(0,-3.5,5.5,4,'#f1ede6');E(0,-5.5,2.4,1.6,bk);ctx.beginPath();ctx.arc(0,-3.5,2.5,.2,Math.PI-.2);ctx.stroke();
+  E(-11,-4,3,3,'rgba(255,120,140,.45)');E(11,-4,3,3,'rgba(255,120,140,.45)');
+  ctx.restore();
+}
+function babyHead(x,th){
+  const y=LG[1]-30-Math.abs(Math.sin(t/12))*4,bk='#1b1b1f';
+  E(x,LG[1]-4,28,10,th[10]);ctx.lineWidth=1.2;ctx.strokeStyle='#111';
+  E(x-11,y-12,5,5,bk);E(x+11,y-12,5,5,bk);E(x,y,14,12,'#fff',1);
+  E(x-5,y,3.4,4.4,bk,0,.5);E(x+5,y,3.4,4.4,bk,0,-.5);E(x-5,y,1.8,1.8,'#fff');E(x+5,y,1.8,1.8,'#fff');
+  E(x-5,y,1,1,'#2a1a10');E(x+5,y,1,1,'#2a1a10');E(x,y+5,2,1.4,bk);
+  ctx.fillStyle='#23352b';ctx.font='bold 13px sans-serif';ctx.fillText('help!',x-16,y-26);
+}
+function obj(o,th){
+  const sc=SCL(o.l);ctx.save();ctx.translate(o.x,LG[o.l]);ctx.scale(sc,sc);ctx.font='34px serif';
+  if(o.k==='block'){ctx.fillStyle=th[10];rr(0,-o.h,o.w,o.h,10);ctx.fillStyle='rgba(255,255,255,.35)';rr(3,-o.h+2,o.w-6,10,5);ctx.font='22px serif';ctx.fillText(th[6][1],o.w/2-11,-o.h+4)}
+  else if(o.k==='spike'){for(let i=0;i<o.w/30;i++)ctx.fillText(th[7],i*30,-2)}
+  else if(o.k==='roller'){ctx.translate(17,-17);ctx.rotate(-o.x/14);ctx.fillText(th[8],-17,12)}
+  else if(o.k==='flyer'){ctx.fillText(th[9],0,-(o.fz+Math.sin(t/20+o.x)*28)+12)}
+  else{const on=Math.sin(t/25+o.x)>0;ctx.globalAlpha=on?1:.3;ctx.font=(on?44:24)+'px serif';ctx.fillText('🔥',-2,-2)}
+  ctx.restore();
+}
+function bgd(th){
+  const c=camX,R=(i,s,m,n)=>(((i*m-c*s)%(n*m)+n*m)%(n*m))-m;
+  if(th[13]){ctx.fillStyle='#fff';for(let i=0;i<40;i++){ctx.globalAlpha=.3+.7*Math.abs(Math.sin(t/30+i));ctx.fillRect((i*89)%W,(i*47)%170,2,2)}ctx.globalAlpha=1}
+  for(let i=0;i<6;i++)E(R(i,.12,200,6)+100,236,130+(i%3)*30,70+(i%2)*25,th[5]);
+  for(let i=0;i<12;i++){ctx.font=(34+(i%3)*14)+'px serif';ctx.fillText(th[6][i%3],R(i,.3,120,12),222-(i%2)*8)}
+  for(let i=0;i<6;i++){ctx.font='64px serif';ctx.fillText(th[6][(i+1)%3],R(i,.55,230,6),226)}
+  ctx.fillStyle=th[11];ctx.globalAlpha=.8;
+  for(let i=0;i<30;i++){ctx.beginPath();ctx.arc(((i*97+Math.sin(t/40+i)*20-c*.6)%W+W)%W,((i*41+t*th[12]*(1+i%3*.5))%H+H)%H,2+i%3,0,7);ctx.fill()}
+  ctx.globalAlpha=1;
+}
+function draw(){
+  const th=TH[ti()],gd=ctx.createLinearGradient(0,0,0,H);gd.addColorStop(0,th[1]);gd.addColorStop(1,th[2]);
+  ctx.fillStyle=gd;ctx.fillRect(0,0,W,H);bgd(th);
+  ctx.save();ctx.translate(-camX,0);
+  ctx.fillStyle=th[4];ctx.fillRect(camX-10,212,W+20,H);ctx.fillStyle=th[3];ctx.fillRect(camX-10,212,W+20,14);
+  ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;ctx.setLineDash([18,14]);ctx.lineDashOffset=(camX-10)%32;
+  for(const y of [247,285]){ctx.beginPath();ctx.moveTo(camX-10,y);ctx.lineTo(camX+W+10,y);ctx.stroke()}ctx.setLineDash([]);
+  const vis=o=>o.x>camX-130&&o.x<camX+W+20;
+  for(const o of obs)if(o.k==='pit'&&vis(o)){ctx.save();ctx.translate(o.x,LG[o.l]);E(o.w/2,0,o.w/2,11*SCL(o.l),'#12101a');ctx.restore()}
+  for(let l=0;l<3;l++){
+    for(const o of obs)if(o.l===l&&o.k!=='pit'&&vis(o))obj(o,th);
+    ctx.font='26px serif';for(const f of fruits)if(f.l===l&&!f.got&&vis(f))ctx.fillText(f.e,f.x-13,LG[l]-f.z-4+Math.sin(t/10+f.x)*3);
+    if(l===1&&baby)babyHead(baby.x,th);
+    if(Math.round(p.dp)===l){for(const f of fol)mini(f);panda()}
+  }
+  ctx.restore();
+}
+function loop(){t++;if(state==='play')update();draw();requestAnimationFrame(loop)}
+build();draw();loop();
+const opts=Array.from({length:TOTAL},(_,i)=>'<option value="'+(i+1)+'">Level '+(i+1)+'</option>').join('');
+say('Panda Rescue 🐼<small>Mission: collect 30 apples 🍎 and 20 bananas 🍌, then find your baby pandas! Use the joystick to run, steer and speed up. Tap JUMP to hop over traps.</small><select id="ls">'+opts+'</select>','Start',()=>start(+ids('ls').value));
+</script>
+</body>
+</html>
