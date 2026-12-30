@@ -16,9 +16,11 @@ html,body{margin:0;height:100%;background:#9ad6e8;color:var(--ink);font-family:"
 #pb{height:100%;width:0;background:var(--accent)}
 #guide{width:100%;max-width:640px;background:var(--card);border-radius:14px;padding:6px 12px;font-weight:700;font-size:15px;min-height:32px}
 canvas{width:100%;max-width:640px;flex:1;min-height:0;border-radius:18px;touch-action:none;background:#fff}
-#btns{display:flex;gap:8px;width:100%;max-width:640px}
+#ctl{display:flex;justify-content:space-between;align-items:flex-end;width:100%;max-width:640px}
+#joy{width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.2);position:relative;touch-action:none;flex:none;margin-bottom:60px}
+#knob{position:absolute;width:56px;height:56px;border-radius:50%;background:var(--accent);left:32px;top:32px;pointer-events:none}
 button{flex:1;font:inherit;font-weight:800;font-size:20px;padding:14px;border:0;border-radius:16px;background:var(--leaf);color:#fff;cursor:pointer}
-button.jump{background:var(--accent);flex:2}
+button.jump{background:var(--accent);width:120px;height:100px;border-radius:50%;flex:none;font-size:22px}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #msg>div{background:var(--card);padding:18px 24px;border-radius:20px;text-align:center;font-weight:800;font-size:20px;max-width:84%;pointer-events:auto}
 #msg small{display:block;font-weight:600;font-size:15px;margin-top:6px;opacity:.85}
@@ -33,7 +35,7 @@ select{font:inherit;font-size:16px;margin-top:8px;padding:6px;border-radius:10px
   <div id="pbw"><div id="pb"></div></div>
   <div id="guide">🐼 Mama Panda: Ready? Let’s go!</div>
   <canvas id="c" width="640" height="360"></canvas>
-  <div id="btns"><button id="up">▲</button><button id="jump" class="jump">JUMP</button><button id="dn">▼</button></div>
+  <div id="ctl"><div id="joy"><div id="knob"></div></div><button id="jump" class="jump">JUMP</button></div>
 </div>
 <div id="msg"><div id="box"></div></div>
 <script>
@@ -59,76 +61,90 @@ const beep=(f,d)=>note(f,d,'triangle',.08);
 setInterval(()=>{if(!mus||state!=='play')return;const b=MEL[Math.floor(step/8)%3],i=step%8;
   note(PEN[b[i]],.5,'sine',.07);if(i%2===0)note(PEN[b[i]]/2,.55,'triangle',.04);
   if(i===0||i===4)note(90,.28,'sine',.28,45);if(i===2||i===6)note(800,.06,'square',.015);
-  if(Math.random()<.07)note(2200,.15,'sine',.03,3200);step++},300);
+  if(Math.random()<.07)note(2200,.15,'sine',.03,3200);step++},250);
 ids('snd').onclick=()=>{mus=!mus;ids('snd').textContent=mus?'🔊':'🔇'};
 const tip=s=>ids('guide').textContent='🐼 Mama Panda: '+s;
 function say(html,btn,cb){ids('box').innerHTML=html+(btn?'<button id="go">'+btn+'</button>':'');ids('msg').classList.remove('hidden');if(btn)ids('go').onclick=()=>{ids('msg').classList.add('hidden');cb()}}
 const E=(x,y,a,b,f,st,r)=>{ctx.fillStyle=f;ctx.beginPath();ctx.ellipse(x,y,a,b,r||0,0,7);ctx.fill();if(st)ctx.stroke()};
 const tri=(a,b,c,d,e,f,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.lineTo(e,f);ctx.fill()};
 const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
-const ti=()=>(lvl*4+Math.floor(Math.min(camX/len,.999)*3)*4)%TH.length;
-function build(){
-  spd=3+lvl*.05;len=spd*60*(190+lvl*9);
-  const d=Math.max(0,Math.min(1,(lvl-1)/19*.85+(skill-.5)*.25)),kinds=['block','spike','flyer','pit','roller','fire'].slice(0,Math.min(6,lvl+1));
-  obs=[];fruits=[];let x=500;
-  const fr=(x,l,z)=>fruits.push({x,l,z,e:FR[fruits.length%4],got:0});
-  while(x<len-500){
-    const c=Math.random()<.2+d*.5?2:1,ls=[0,1,2].sort(()=>Math.random()-.5);
+const ti=()=>(lvl*4+Math.floor(camX/3500)*4)%TH.length;
+let jx=0,jy=0,aq=30,bq=20,ac=0,bc=0,need=2,saved=0,baby=null,fol=[],gx=0,phase=1;
+function hud(){ids('fruit').textContent='🍎'+ac+'/'+aq+' 🍌'+bc+'/'+bq+' 👶'+saved+'/'+need;ids('pb').style.width=Math.min(100,(ac+bc)/(aq+bq)*80+saved/need*20)+'%'}
+function gen(){
+  const d=Math.max(0,Math.min(1,(lvl-1)/19*.8+(skill-.5)*.25)),kinds=['block','spike','flyer','pit','roller','fire'].slice(0,Math.min(6,lvl+1));
+  while(gx<p.x+1400){
+    const c=Math.random()<.15+d*.5?2:1,ls=[0,1,2].sort(()=>Math.random()-.5),e=Math.random()<.6?'🍎':'🍌';
     for(let j=0;j<c;j++){
-      const k=kinds[Math.floor(Math.random()*kinds.length)],o={k,l:ls[j],x:x+Math.random()*50,w:40,h:0,fz:62+Math.random()*30};
-      if(k==='block'){o.w=44+Math.random()*16;o.h=28+d*30+Math.random()*20}
-      else if(k==='spike'){o.w=Math.random()<d?60:30;o.h=34}
-      else if(k==='pit')o.w=70+d*45;
-      obs.push(o);fr(o.x+o.w/2,o.l,k==='flyer'?8:75);
+      const k=kinds[Math.floor(Math.random()*kinds.length)],o={k,l:ls[j],x:gx+Math.random()*40,w:40,h:0,fz:62+Math.random()*30};
+      if(k==='block'){o.w=44+Math.random()*16;o.h=26+d*24+Math.random()*16}else if(k==='spike'){o.w=Math.random()<d?60:30;o.h=34}else if(k==='pit')o.w=70+d*40;
+      obs.push(o);fruits.push({x:o.x+o.w/2,l:o.l,z:k==='flyer'?8:55,e:Math.random()<.6?'🍎':'🍌',got:0});
     }
-    fr(x+30,ls[c],8);fr(x+110,ls[c],8);
-    x+=300-d*100+Math.random()*60;
+    for(let i=0;i<6;i++)fruits.push({x:gx+i*42,l:ls[c],z:8,e,got:0});
+    gx+=290-d*80+Math.random()*60;
   }
-  p={x:60,l:1,z:0,vz:0,inv:0};ly=LG[1];camX=0;coll=0;seg=0;t0=performance.now();
-  ids('hearts').textContent='🐼'.repeat(lives);
-  ids('stage').textContent='Level '+lvl+'/'+TOTAL;
-  tip('Welcome to '+TH[ti()][0]+'! Dodge the traps and find my baby!');
+  if(obs.length>140){obs=obs.filter(o=>o.x>p.x-300);fruits=fruits.filter(f=>f.x>p.x-300&&!f.got)}
 }
-function start(l){lvl=l||1;fruit=0;lives=5;skill=.5;ids('fruit').textContent='🍎 0';build();state='play'}
+function build(){
+  spd=5.2+lvl*.08;aq=30+Math.floor((lvl-1)/2);bq=20+Math.floor((lvl-1)/3);need=2+Math.floor((lvl-1)/4);
+  ac=bc=saved=0;baby=null;fol=[];obs=[];fruits=[];gx=500;seg=0;phase=1;
+  p={x:60,dp:1,z:0,vz:0,inv:0};ly=LG[1];camX=0;gen();hud();
+  ids('hearts').textContent='🐼'.repeat(lives);ids('stage').textContent='Level '+lvl+'/'+TOTAL;
+  tip('Mission: collect '+aq+' apples and '+bq+' bananas, then find your '+need+' babies!');
+}
+function start(l){lvl=l||1;lives=5;skill=.5;build();state='play'}
 function hurt(m){
   lives--;p.inv=100;skill=Math.max(0,skill-.05);beep(200,.3);ids('hearts').textContent='🐼'.repeat(Math.max(lives,0));
   if(lives<=0){state='over';say('Oh no! 🐼<small>Let’s try Level '+lvl+' again.</small>','Try again',()=>{lives=5;build();state='play'})}else tip(m)
 }
 function win(){
-  state='pause';beep(660,.15);setTimeout(()=>beep(880,.3),160);
-  const secs=(performance.now()-t0)/1000;
-  skill=Math.min(1,skill+(lives>=4?.15:lives>=2?.07:0));
-  const star='You got '+coll+' fruits! ';
+  state='pause';beep(660,.15);setTimeout(()=>beep(880,.3),160);skill=Math.min(1,skill+(lives>=4?.15:lives>=2?.07:0));
   if(lvl>=TOTAL){say('YOU DID IT! 🏆<small>You saved every baby panda in all 20 levels!</small>','Play again',()=>start(1));return}
-  say('Baby panda saved! 🎉<small>'+star+'Next up: Level '+(lvl+1)+'.</small>','Next level',()=>{lvl++;lives=5;build();state='play'});
+  say('Level complete! 🎉<small>All '+need+' babies are safe with you. Next: Level '+(lvl+1)+' with '+(2+Math.floor(lvl/4))+' babies to find.</small>','Next level',()=>{lvl++;lives=5;build();state='play'});
 }
-function jump(){if(state==='play'&&p.z<=0){p.vz=12;beep(500,.08)}}
-function lane(d){if(state==='play')p.l=Math.max(0,Math.min(2,p.l+d))}
-addEventListener('keydown',e=>{keys[e.key]=1;if(e.key===' '){jump();e.preventDefault()}if(e.key==='ArrowUp'){lane(-1);e.preventDefault()}if(e.key==='ArrowDown'){lane(1);e.preventDefault()}});
+function jump(){if(state==='play'&&p.z<=0){p.vz=11.5;beep(500,.08)}}
+addEventListener('keydown',e=>{keys[e.key]=1;if(e.key===' '){jump();e.preventDefault()}if(e.key.startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>keys[e.key]=0);
 ids('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
-ids('up').addEventListener('pointerdown',e=>{e.preventDefault();lane(-1)});
-ids('dn').addEventListener('pointerdown',e=>{e.preventDefault();lane(1)});
-let sy=0;cv.addEventListener('pointerdown',e=>sy=e.clientY);
-cv.addEventListener('pointerup',e=>{const dy=e.clientY-sy;if(dy<-30)lane(-1);else if(dy>30)lane(1);else jump()});
+cv.addEventListener('pointerdown',jump);
+const joy=ids('joy'),kn=ids('knob');
+function jset(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}jx=x;jy=y;kn.style.left=(32+x*32)+'px';kn.style.top=(32+y*32)+'px'}
+const jend=()=>{jx=jy=0;kn.style.left=kn.style.top='32px'};
+joy.addEventListener('pointerdown',e=>{e.preventDefault();joy.setPointerCapture(e.pointerId);jset(e)});
+joy.addEventListener('pointermove',e=>{if(joy.hasPointerCapture(e.pointerId))jset(e)});
+joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
 const hit=o=>o.k==='block'?p.z<o.h-6:o.k==='spike'?p.z<30:o.k==='roller'?p.z<28:o.k==='fire'?(Math.sin(t/25+o.x)>0&&p.z<42):(()=>{const fz=o.fz+Math.sin(t/20+o.x)*28;return p.z<fz+16&&p.z+34>fz-16})();
+function newBaby(){baby={x:p.x+650};obs=obs.filter(o=>o.x<baby.x-140||o.x>baby.x+140)}
 function update(){
-  p.x+=spd*(keys.ArrowRight?1.25:1);p.z+=p.vz;p.vz-=.6;if(p.z<=0){p.z=0;p.vz=0}
-  if(p.inv>0)p.inv--;ly+=(LG[p.l]-ly)*.25;
+  const ix=Math.max(-1,Math.min(1,jx+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))),iy=Math.max(-1,Math.min(1,jy+(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0)));
+  p.x+=spd*(1+ix*.3);p.dp=Math.max(0,Math.min(2,p.dp+iy*.075));
+  p.z+=p.vz;p.vz-=.85;if(p.z<=0){p.z=0;p.vz=0}
+  if(p.inv>0)p.inv--;ly=LG[0]+p.dp*38;gen();
   for(const o of obs){
-    if(o.k==='roller'&&o.x<p.x+700&&o.x>p.x-200)o.x-=1.8;
-    if(o.l!==p.l||o.x>p.x+60||o.x+o.w<p.x||!(p.x+28>o.x+4&&p.x+6<o.x+o.w-4))continue;
-    if(o.k==='pit'){if(p.z<=0&&p.x+17>o.x&&p.x+17<o.x+o.w){const nx=Math.max(60,o.x-110);hurt('Oops, a hole! Jump over it!');p.x=nx;return}}
-    else if(p.inv<=0&&hit(o)){hurt(o.k==='flyer'?'Duck under it by switching lanes!':'Jump over it, or switch lanes!');return}
+    if(o.k==='roller'&&o.x<p.x+800&&o.x>p.x-200)o.x-=2.2;
+    if(Math.abs(p.dp-o.l)>.55||o.x>p.x+60||o.x+o.w<p.x||!(p.x+28>o.x+4&&p.x+6<o.x+o.w-4))continue;
+    if(o.k==='pit'){if(p.z<=0&&p.x+17>o.x&&p.x+17<o.x+o.w){const nx=Math.max(60,o.x-120);hurt('Oops, a hole! Jump over it!');p.x=nx;return}}
+    else if(p.inv<=0&&hit(o)){hurt(o.k==='flyer'?'Steer around it with the joystick!':'Jump over it, or steer around!');return}
   }
-  for(const f of fruits)if(!f.got&&f.l===p.l&&Math.abs(f.x-(p.x+17))<26&&Math.abs(f.z-p.z-14)<42){
-    f.got=1;fruit++;coll++;ids('fruit').textContent='🍎 '+fruit;beep(900,.08);
-    if(coll%4===0)tip('Yum, a '+FN[FR.indexOf(f.e)]+'! That is '+coll+' fruits!');
+  for(const f of fruits)if(!f.got&&Math.abs(p.dp-f.l)<.6&&Math.abs(f.x-(p.x+17))<26&&Math.abs(f.z-p.z-14)<44){
+    f.got=1;beep(900,.08);if(f.e==='🍎')ac=Math.min(aq,ac+1);else bc=Math.min(bq,bc+1);hud();
+    if((ac+bc)%10===0)tip('Yum! '+ac+' apples and '+bc+' bananas so far!');
+    if(phase===1&&ac>=aq&&bc>=bq){phase=2;newBaby();tip('Mission fruit done! Now find your baby panda!')}
   }
-  const sg=Math.floor(p.x/len*3);if(sg!==seg&&sg<3){seg=sg;tip('Now entering '+TH[ti()][0]+'!')}
-  ids('pb').style.width=Math.min(100,p.x/len*100)+'%';
-  if(p.x>=len)win();
+  if(baby&&Math.abs(p.dp-1)<.9&&Math.abs(baby.x-(p.x+17))<45){
+    saved++;fol.push({dp:p.dp,x:p.x-46,z:0});hud();beep(780,.12);setTimeout(()=>beep(990,.2),120);
+    if(saved>=need){baby=null;win();return}
+    newBaby();tip('Baby '+saved+' follows you now! Find the next one!');
+  }
+  fol.forEach((f,i)=>{f.dp+=(p.dp-f.dp)*.12;f.x=p.x-46*(i+1);f.z=p.z*.8});
+  const sg=Math.floor(p.x/3500);if(sg!==seg){seg=sg;tip('Now entering '+TH[ti()][0]+'!')}
   camX=Math.max(0,p.x-130);
+}
+function mini(f){
+  const y=LG[0]+f.dp*38,sc=.78+(y-228)/76*.22,bk='#1b1b1f',w=Math.sin(t/5)*2;
+  E(f.x+14,y,12*sc,4*sc,'rgba(0,0,0,.25)');ctx.save();ctx.translate(f.x+14,y-f.z-14*sc);ctx.scale(sc*.8,sc*.8);ctx.lineWidth=1.2;ctx.strokeStyle='#111';
+  E(-9,12+w,6,5,bk);E(9,12-w,6,5,bk);E(0,3,13,11,'#fff',1);E(-9,-12,5,5,bk);E(9,-12,5,5,bk);E(0,-6,12,10,'#fff',1);
+  E(-4.5,-6,3.2,4,bk,0,.5);E(4.5,-6,3.2,4,bk,0,-.5);E(-4.5,-6,1.5,1.5,'#fff');E(4.5,-6,1.5,1.5,'#fff');E(0,-1,2,1.4,bk);ctx.restore();
 }
 function limb(x,y,a,l,w){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#1b1b1f';ctx.beginPath();ctx.ellipse(0,l/2,w/2,l/2+2,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(0,l,w/2+1,3.5,0,0,7);ctx.fill();ctx.restore()}
 function panda(){
@@ -148,8 +164,8 @@ function panda(){
   E(-11,-4,3,3,'rgba(255,120,140,.45)');E(11,-4,3,3,'rgba(255,120,140,.45)');
   ctx.restore();
 }
-function babyHead(th){
-  const x=len+60,y=LG[1]-30-Math.abs(Math.sin(t/12))*4,bk='#1b1b1f';
+function babyHead(x,th){
+  const y=LG[1]-30-Math.abs(Math.sin(t/12))*4,bk='#1b1b1f';
   E(x,LG[1]-4,28,10,th[10]);ctx.lineWidth=1.2;ctx.strokeStyle='#111';
   E(x-11,y-12,5,5,bk);E(x+11,y-12,5,5,bk);E(x,y,14,12,'#fff',1);
   E(x-5,y,3.4,4.4,bk,0,.5);E(x+5,y,3.4,4.4,bk,0,-.5);E(x-5,y,1.8,1.8,'#fff');E(x+5,y,1.8,1.8,'#fff');
@@ -187,15 +203,15 @@ function draw(){
   for(let l=0;l<3;l++){
     for(const o of obs)if(o.l===l&&o.k!=='pit'&&vis(o))obj(o,th);
     ctx.font='26px serif';for(const f of fruits)if(f.l===l&&!f.got&&vis(f))ctx.fillText(f.e,f.x-13,LG[l]-f.z-4+Math.sin(t/10+f.x)*3);
-    if(l===1)babyHead(th);
-    if(p.l===l)panda();
+    if(l===1&&baby)babyHead(baby.x,th);
+    if(Math.round(p.dp)===l){for(const f of fol)mini(f);panda()}
   }
   ctx.restore();
 }
 function loop(){t++;if(state==='play')update();draw();requestAnimationFrame(loop)}
 build();draw();loop();
 const opts=Array.from({length:TOTAL},(_,i)=>'<option value="'+(i+1)+'">Level '+(i+1)+'</option>').join('');
-say('Panda Rescue 🐼<small>20 long levels through magical worlds. Tap JUMP to hop over traps. Swipe up/down or tap ▲ ▼ to change lanes. Grab fruit and save the baby!</small><select id="ls">'+opts+'</select>','Start',()=>start(+ids('ls').value));
+say('Panda Rescue 🐼<small>Mission: collect 30 apples 🍎 and 20 bananas 🍌, then find your baby pandas! Use the joystick to run, steer and speed up. Tap JUMP to hop over traps.</small><select id="ls">'+opts+'</select>','Start',()=>start(+ids('ls').value));
 </script>
 </body>
 </html>
